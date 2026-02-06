@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LAPIN Arcane Records</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;500;600;700&display=swap');
+        
+        :root {
+            --cyan: #00f0ff;
+            --azure: #00bfff;
+            --magenta: #ff00ff;
+            --purple: #9370db;
+            --green: #00ff88;
+            --bone: #e8dfc5;
+            --bg-void: #050508;
+            --bg-glass: rgba(0, 15, 25, 0.6);
+            --border-dim: rgba(255, 255, 255, 0.1);
+            --inventory-title: "Miscellaneous";
+            --sheet-url: "https://docs.google.com/spreadsheets/d/1zqtcilGbHjf7_OoFygIgClBwkRIQYvjlXombSPrYHvc/edit";
+            --link-label: "Tracker and Excerpts";
+        }
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'Rajdhani', sans-serif;
+            background-color: var(--bg-void);
+            color: var(--bone);
+            min-height: 100vh;
+            overflow-x: hidden;
+            font-size: 1rem;
+            line-height: 1.5;
+        }
+
+        #bg-crystals {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100vh;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100vh;
+            z-index: 50;
+            pointer-events: none;
+        }
+
+        .overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 2;
+            pointer-events: none;
+            background-image:
+                linear-gradient(rgba(0, 240, 255, 0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 240, 255, 0.02) 1px, transparent 1px);
+            background-size: 40px 40px;
+            opacity: 0.3;
+        }
+
+        .character-sheet {
+            max-width: 900px;
+            margin: 330px auto 100px auto;
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+            position: relative;
+            z-index: 10;
+            padding: 20px;
+        }
+
+        .section-wrapper {
+            background: transparent;
+            margin-bottom: 30px;
+        }
+
+        .section-header {
+            width: 60%;
+            margin: 0 auto;
+            padding: 14px 0;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.2rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.03), transparent);
+            border: none;
+            border-bottom: 1px solid var(--border-dim);
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            transition: all 0.5s ease;
+        }
+
+        .section-header::before, .section-header::after {
+            content: "ᛟ";
+            position: absolute;
+            font-size: 0.8rem;
+            opacity: 0.4;
+            transition: all 0.5s ease;
+        }
+        
+        .section-header::before { left: 15%; }
+        .section-header::after { right: 15%; }
+
+        .section-header:hover {
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+            letter-spacing: 6px;
+        }
+        
+        .section-header:hover::before { transform: translateX(-10px); opacity: 1; }
+        .section-header:hover::after { transform: translateX(10px); opacity: 1; }
+
+        .header-content { 
+            display: flex; 
+            align-items: center; 
+            justify-content: center;
+            width: 100%;
+            padding: 0 60px;
+        }
+        
+        .section-arrow { 
+            position: absolute;
+            left: 15px;
+            width: 18px; 
+            height: 26px; 
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .section-arrow.open { 
+            transform: rotate(90deg) scale(1.4); 
+        }
+
+        .crystal-svg {
+            stroke-width: 1.5;
+        }
+        
+        .section-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .section-content.open { max-height: 5000px; padding-top: 15px; }
+
+        .stat-item { 
+            border: 1px solid rgba(255, 255, 255, 0.05); 
+            background: rgba(0, 0, 0, 0.5); 
+            margin-bottom: 4px;
+            clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+        }
+        .stat-textbox { padding: 15px 25px; display: flex; justify-content: space-between; align-items: center; transition: all 0.3s ease; }
+        .stat-textbox.clickable:hover { background: rgba(255, 255, 255, 0.03); cursor: pointer; }
+        .stat-name { font-family: 'Rajdhani', sans-serif; font-weight: 600; font-size: 1.1rem; color: #cbd5e0; letter-spacing: 1px; }
+        .stat-value { font-family: 'Orbitron', sans-serif; font-size: 1rem; font-weight: 700; color: var(--cyan); }
+        
+        .stat-details {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.4s ease;
+            background: rgba(5, 5, 10, 0.8);
+            border-left: 2px solid var(--cyan);
+        }
+        .stat-item.active .stat-details { max-height: 600px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+        .details-content { padding: 20px 30px; line-height: 1.7; color: #a0aec0; font-size: 1rem; font-style: italic; font-family: 'Rajdhani', sans-serif; }
+        
+        /* Updated Paragraph Styling */
+        .details-content p { margin-bottom: 1em; }
+        .details-content p:last-child { margin-bottom: 0; }
+
+        .attributes-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 20px 0; }
+        .attribute-column { display: flex; flex-direction: column; gap: 12px; }
+        .attribute-item {
+            background: rgba(10, 10, 20, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 16px;
+            position: relative;
+            overflow: hidden;
+            clip-path: polygon(15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%, 0 15px);
+        }
+        .attribute-info { display: flex; justify-content: space-between; margin-bottom: 8px; position: relative; z-index: 2; }
+        .attribute-name { font-family: 'Orbitron', sans-serif; font-size: 0.8rem; color: #718096; letter-spacing: 2px; font-weight: 400; }
+        .attribute-value { font-family: 'Orbitron', sans-serif; font-size: 1.2rem; color: var(--cyan); font-weight: 700; }
+        
+        .progress-container { height: 4px; background: rgba(255, 255, 255, 0.03); width: 100%; position: relative; z-index: 2; border-radius: 2px; overflow: hidden; }
+        .progress-bar { height: 100%; background: var(--cyan); width: 0%; box-shadow: 0 0 12px var(--cyan); transition: width 1.8s cubic-bezier(0.1, 0, 0.1, 1); }
+        
+        .red .progress-bar { background: #c53030; box-shadow: 0 0 12px #c53030; }
+        .green .progress-bar { background: #2f855a; box-shadow: 0 0 12px #2f855a; }
+        .blue .progress-bar { background: #2b6cb0; box-shadow: 0 0 12px #2b6cb0; }
+        .purple .progress-bar { background: #6b46c1; box-shadow: 0 0 12px #6b46c1; }
+        .yellow .progress-bar { background: #b7791f; box-shadow: 0 0 12px #b7791f; }
+        .magenta .progress-bar { background: var(--magenta); box-shadow: 0 0 12px var(--magenta); }
+
+        .attribute-item.red .attribute-value { color: #c53030; text-shadow: 0 0 8px rgba(197, 48, 48, 0.5); }
+        .attribute-item.green .attribute-value { color: #2f855a; text-shadow: 0 0 8px rgba(47, 133, 90, 0.5); }
+        .attribute-item.blue .attribute-value { color: #2b6cb0; text-shadow: 0 0 8px rgba(43, 108, 176, 0.5); }
+        .attribute-item.purple .attribute-value { color: #6b46c1; text-shadow: 0 0 8px rgba(107, 70, 193, 0.5); }
+        .attribute-item.yellow .attribute-value { color: #b7791f; text-shadow: 0 0 8px rgba(183, 121, 31, 0.5); }
+        .attribute-item.magenta .attribute-value, .attribute-item.pink .attribute-value { 
+            color: #ff00ff; 
+            text-shadow: 0 0 8px rgba(255, 0, 255, 0.5); 
+        }
+
+        .two-column-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 12px;
+            padding: 10px 0;
+        }
+
+        .single-column-centered {
+            max-width: 700px;
+            margin: 0 auto;
+            padding: 10px 0;
+        }
+
+        .single-column-centered .stat-item {
+            margin-bottom: 8px;
+        }
+
+        .loading, .error { padding: 80px; text-align: center; font-family: 'Orbitron', sans-serif; letter-spacing: 5px; }
+        .loading { color: var(--cyan); font-size: 1.5rem; text-shadow: 0 0 15px var(--cyan); animation: magic-pulse 3s infinite; }
+        .error { color: #f56565; border: 1px solid #f56565; background: rgba(255,0,0,0.05); display: none; }
+        
+        @keyframes magic-pulse { 0% { opacity: 0.2; transform: scale(0.98); } 50% { opacity: 1; transform: scale(1); } 100% { opacity: 0.2; transform: scale(0.98); } }
+
+        .sheet-link-item {
+            background: rgba(10, 20, 35, 0.7) !important;
+            border-left: 3px solid var(--cyan) !important;
+        }
+        
+        .sheet-link-text { color: var(--cyan) !important; font-style: normal; font-weight: 700; font-family: 'Orbitron', sans-serif; }
+
+        @media (max-width: 768px) {
+            .attributes-grid { grid-template-columns: 1fr; }
+            .character-sheet { margin-top: 220px; }
+            .two-column-grid { grid-template-columns: 1fr; }
+            .section-header { width: 90%; font-size: 1.1rem; }
+            .single-column-centered { max-width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <svg style="width:0;height:0;position:absolute;" aria-hidden="true" focusable="false">
+        <defs>
+            <linearGradient id="grad-cyan" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" style="stop-color:#ffffff;stop-opacity:1" />
+                <stop offset="100%" style="stop-color:#00ffff;stop-opacity:0.8" />
+            </linearGradient>
+            <linearGradient id="grad-azure" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" style="stop-color:#ffffff;stop-opacity:1" />
+                <stop offset="100%" style="stop-color:#00bfff;stop-opacity:0.8" />
+            </linearGradient>
+            <linearGradient id="grad-magenta" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" style="stop-color:#ffffff;stop-opacity:1" />
+                <stop offset="100%" style="stop-color:#ff00ff;stop-opacity:0.8" />
+            </linearGradient>
+            <linearGradient id="grad-purple" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" style="stop-color:#ffffff;stop-opacity:1" />
+                <stop offset="100%" style="stop-color:#9370db;stop-opacity:0.8" />
+            </linearGradient>
+        </defs>
+    </svg>
+
+    <canvas id="bg-crystals"></canvas>
+    <div id="canvas-container"></div>
+    <div class="overlay"></div>
+    <div class="character-sheet">
+        <div id="loading" class="loading">Loading Character Sheet...</div>
+        <div id="error" class="error"></div>
+        <div id="stats-container"></div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        const CONFIG = {
+            baseSheetId: '1zqtcilGbHjf7_OoFygIgClBwkRIQYvjlXombSPrYHvc',
+            gids: {
+                detailed: '456052044',
+                attributes: '1256324159',
+                skills: '1138522272',
+                abilities: '1405420825',
+                items: '586277166'
+            },
+            attributeLayout: {
+                left: [
+                    { name: 'STR', color: 'red' },
+                    { name: 'AGI', color: 'red' },
+                    { name: 'CON', color: 'red' },
+                    { name: 'INT', color: 'blue' },
+                    { name: 'WIS', color: 'blue' },
+                    { name: 'WITS', color: 'blue' },
+                    { name: 'WILL', color: 'yellow' }
+                ],
+                right: [
+                    { name: 'CHA', color: 'green' },
+                    { name: 'MNP', color: 'green' },
+                    { name: 'APP', color: 'green' },
+                    { name: 'LCK', color: 'magenta' },
+                    { name: 'PRW', color: 'magenta' },
+                    { name: 'PROT', color: 'magenta' },
+                    { name: 'ARCANE', color: 'yellow' }
+                ]
+            }
+        };
+
+        const getConfig = (key) => getComputedStyle(document.documentElement).getPropertyValue(`--${key}`).trim().replace(/["']/g, '');
+
+        // Background crystals animation logic remains standard for character ambient effect
+        const bgCanvas = document.getElementById('bg-crystals');
+        const bgCtx = bgCanvas.getContext('2d');
+        let bgCrystalsArray = [];
+
+        function resizeBgCanvas() {
+            bgCanvas.width = window.innerWidth;
+            bgCanvas.height = window.innerHeight;
+        }
+        resizeBgCanvas();
+
+        class BackgroundCrystal {
+            constructor() { this.reset(); this.y = Math.random() * bgCanvas.height; }
+            reset() {
+                this.x = Math.random() * bgCanvas.width;
+                this.y = -50;
+                this.size = Math.random() * 15 + 10;
+                this.speedY = (Math.random() * 1.5 + 0.5) * 0.4;
+                this.speedX = (Math.random() - 0.5) * 0.3;
+                this.color = Math.random() > 0.5 ? '#00e5ff' : '#ff00ff';
+                this.opacity = Math.random() * 0.15 + 0.15;
+                this.rotation = Math.random() * Math.PI * 2;
+                this.rotationSpeed = (Math.random() - 0.5) * 0.05;
+                this.vertices = [];
+                const type = Math.floor(Math.random() * 3);
+                if (type === 0) {
+                     const w = this.size * 0.2; const h = this.size * 1.5;
+                     this.vertices = [{x: 0, y: -h}, {x: w, y: 0}, {x: 0, y: h * 0.5}, {x: -w, y: 0}];
+                } else if (type === 1) {
+                    const w = this.size * 0.4; const h = this.size * 1.2;
+                    const skewX = (Math.random() - 0.5) * w;
+                    this.vertices = [{x: skewX, y: -h}, {x: w, y: -h * 0.2}, {x: -skewX * 0.5, y: h}, {x: -w, y: h * 0.1}];
+                } else {
+                    const w = this.size * 0.5; const h = this.size;
+                    this.vertices = [{x: 0, y: -h}, {x: w, y: h * 0.8}, {x: -w * 0.5, y: h * 0.2}];
+                }
+            }
+            update() {
+                this.y += this.speedY; this.x += this.speedX; this.rotation += this.rotationSpeed;
+                if (this.y > bgCanvas.height + 50) this.reset();
+                if (this.x < -50 || this.x > bgCanvas.width + 50) this.x = Math.random() * bgCanvas.width;
+            }
+            draw() {
+                bgCtx.save();
+                bgCtx.translate(this.x, this.y);
+                bgCtx.rotate(this.rotation);
+                bgCtx.globalAlpha = this.opacity;
+                bgCtx.fillStyle = this.color;
+                bgCtx.beginPath();
+                if (this.vertices.length > 0) {
+                    bgCtx.moveTo(this.vertices[0].x, this.vertices[0].y);
+                    for (let i = 1; i < this.vertices.length; i++) bgCtx.lineTo(this.vertices[i].x, this.vertices[i].y);
+                }
+                bgCtx.closePath(); bgCtx.fill();
+                bgCtx.globalAlpha = this.opacity; bgCtx.strokeStyle = this.color; bgCtx.lineWidth = 1.0; bgCtx.stroke();
+                bgCtx.restore();
+            }
+        }
+
+        function initBackgroundCrystals() {
+            bgCrystalsArray = [];
+            const count = Math.floor(window.innerWidth / 20);
+            for(let i=0; i<count; i++) bgCrystalsArray.push(new BackgroundCrystal());
+        }
+
+        // Three.js animation
+        let scene, camera, renderer, crystalGroup, textMesh, auraMesh;
+        const crystals = [];
+        const fallingShards = [];
+        const container = document.getElementById('canvas-container');
+        const textureCache = {};
+
+        const voidMaterial = new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.25, side: THREE.DoubleSide });
+
+        function createAuraTexture() {
+            const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+            grad.addColorStop(0, 'rgba(0, 100, 255, 0.6)'); grad.addColorStop(0.4, 'rgba(0, 40, 200, 0.3)'); grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = grad; ctx.fillRect(0, 0, 128, 128);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function getGlowSpriteTexture(colorValue) {
+            const c = new THREE.Color(colorValue);
+            const key = c.getHexString() + "_sprite";
+            if (textureCache[key]) return textureCache[key];
+            const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.3, '#' + c.getHexString()); grad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = grad; ctx.fillRect(0, 0, 64, 64);
+            const texture = new THREE.CanvasTexture(canvas); textureCache[key] = texture;
+            return texture;
+        }
+
+        function getGradientTexture(colorValue) {
+            const c = new THREE.Color(colorValue);
+            const hex = c.getHexString();
+            if (textureCache[hex]) return textureCache[hex];
+            const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.5, '#' + hex); grad.addColorStop(1, '#' + hex);
+            ctx.fillStyle = grad; ctx.fillRect(0, 0, 64, 64);
+            const texture = new THREE.CanvasTexture(canvas); textureCache[hex] = texture;
+            return texture;
+        }
+
+        function initThree() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.1, 2000);
+            camera.position.set(0, 0, 22); camera.lookAt(0, 0, 0);
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+            scene.add(new THREE.AmbientLight(0x224466, 1.5));
+            const keyLight = new THREE.PointLight(0x88ffff, 2.5, 60); keyLight.position.set(15, 15, 20); scene.add(keyLight);
+            crystalGroup = new THREE.Group(); crystalGroup.position.y = 3.2;
+            const auraMat = new THREE.MeshBasicMaterial({ map: createAuraTexture(), transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false });
+            auraMesh = new THREE.Mesh(new THREE.PlaneGeometry(28, 12), auraMat); auraMesh.position.set(0, 0.5, -2);
+            crystalGroup.add(auraMesh);
+            createLetteringStructure("LAPIN"); createTitleText(); createBackgroundAntiCrystals();
+            scene.add(crystalGroup); initBackgroundCrystals();
+            window.addEventListener('resize', onWindowResize, false);
+            animate();
+        }
+
+        function getGemstoneGeometry(size, yScale = 1.0) {
+            const geo = new THREE.IcosahedronGeometry(size, 0);
+            const pos = geo.attributes.position;
+            const vertex = new THREE.Vector3();
+            for (let i = 0; i < pos.count; i++) {
+                vertex.fromBufferAttribute(pos, i); vertex.multiplyScalar(1 + (Math.random() - 0.5) * 0.7);
+                pos.setXYZ(i, vertex.x, vertex.y, vertex.z);
+            }
+            geo.scale(0.9, (1.2 + Math.random() * 0.5) * yScale, 0.9); geo.computeVertexNormals();
+            return geo;
+        }
+
+        function createGemstoneShard(size, color, emissiveInt, yScale = 1.0, isAnti = false) {
+            const geometry = getGemstoneGeometry(size, yScale);
+            const material = new THREE.MeshPhysicalMaterial({ color: color, emissive: color, emissiveIntensity: emissiveInt, roughness: isAnti ? 0.6 : 0.15, metalness: isAnti ? 0.8 : 0.4, transmission: isAnti ? 0.1 : 0.5, thickness: 2, transparent: true, opacity: isAnti ? 0.6 : 0.9, reflectivity: 1.0, clearcoat: isAnti ? 0.2 : 1.0, clearcoatRoughness: 0.1 });
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 20), new THREE.LineBasicMaterial({ color: isAnti ? 0x440066 : 0xccffff, transparent: true, opacity: 0.25 })));
+            return mesh;
+        }
+
+        function createLetteringStructure(text) {
+            const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d');
+            canvas.width = 1800; canvas.height = 600;
+            ctx.fillStyle = 'white'; ctx.font = '900 240px "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            const positions = [0, 215, 430, 605, 775]; const startX = (canvas.width / 2) - (775 / 2);
+            text.split("").forEach((char, i) => ctx.fillText(char, startX + positions[i], canvas.height / 2));
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            const step = 16;
+            const palette = [0x00ffff, 0x00bfff, 0xff00ff, 0x9370db];
+            for (let y = 0; y < canvas.height; y += step) {
+                for (let x = 0; x < canvas.width; x += step) {
+                    const idx = ((y * canvas.width) + x) * 4;
+                    if (imageData[idx + 3] > 150) {
+                        const color = palette[Math.floor(Math.random() * palette.length)];
+                        const relX = x - startX; const isAPI = (relX > 100 && relX < 680);
+                        const base = createGemstoneShard(0.35 + Math.random()*0.15, color, 0.3, isAPI ? 0.85 : 1.0);
+                        const posX = (x - canvas.width / 2) * 0.015; const posY = (canvas.height / 2 - y) * 0.015 - 0.5;
+                        base.position.set(posX, posY, (Math.random() - 0.5) * 1.2); crystalGroup.add(base);
+                        base.userData.originalMaterial = base.material; base.userData.isRegenerating = false; base.userData.regenTimer = 0;
+                        crystals.push({ mesh: base, color: color, baseIntensity: 0.3, pulseOffset: Math.random() * Math.PI * 2, pulseSpeed: 0.05 + Math.random() * 0.1, floatOffset: Math.random() * Math.PI * 2, initialX: posX, initialY: posY, initialZ: base.position.z, spreadDir: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), isAnti: false });
+                    }
+                }
+            }
+        }
+
+        function createBackgroundAntiCrystals() {
+            const antiPalette = [0x220044, 0x110022, 0x330055, 0x0a0a0a];
+            for (let i = 0; i < 200; i++) {
+                const color = antiPalette[Math.floor(Math.random() * antiPalette.length)];
+                const base = createGemstoneShard(0.05 + Math.random() * 0.15, color, 0.05, 1.0, true);
+                const posX = (Math.random() - 0.5) * 40; const posY = (Math.random() - 0.5) * 40; const posZ = (Math.random() - 0.5) * 15 - 10;
+                base.position.set(posX, posY, posZ); scene.add(base);
+                crystals.push({ mesh: base, color: color, baseIntensity: 0.05, pulseOffset: Math.random() * Math.PI * 2, pulseSpeed: 0.02 + Math.random() * 0.04, floatOffset: Math.random() * Math.PI * 2, initialX: posX, initialY: posY, initialZ: posZ, spreadDir: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), isAnti: true });
+            }
+        }
+
+        function spawnFragment(parentShard, offsetDir) {
+            const parentMesh = parentShard.mesh;
+            const gradMap = getGradientTexture(parentShard.originalColor);
+            const material = new THREE.MeshPhysicalMaterial({ color: parentShard.originalColor, map: gradMap, emissive: parentShard.originalColor, emissiveMap: gradMap, emissiveIntensity: parentMesh.material.emissiveIntensity, transparent: true, opacity: parentMesh.material.opacity, blending: THREE.AdditiveBlending, depthWrite: false, roughness: 0.1, metalness: 0.1 });
+            const fragment = new THREE.Mesh(getGemstoneGeometry(0.1, 1.0), material);
+            fragment.position.copy(parentMesh.position); fragment.scale.copy(parentMesh.scale.clone().multiplyScalar(0.6));
+            const spriteMat = new THREE.SpriteMaterial({ map: getGlowSpriteTexture(parentShard.originalColor), transparent: true, blending: THREE.AdditiveBlending, opacity: 0.3 * parentMesh.material.opacity });
+            const glowSprite = new THREE.Sprite(spriteMat); glowSprite.scale.set(1.5, 1.5, 1.5); fragment.add(glowSprite);
+            const velocity = parentShard.velocity.clone(); velocity.x += offsetDir * (0.005 + Math.random() * 0.005); velocity.y += (Math.random() - 0.5) * 0.005;
+            scene.add(fragment);
+            fallingShards.push({ mesh: fragment, velocity: velocity, rotSpeed: parentShard.rotSpeed.clone().multiplyScalar(1.2), originalColor: parentShard.originalColor, initialScale: fragment.scale.clone(), hasSplit: true, forceSplit: false });
+        }
+
+        function spawnFallingShard() {
+            if (fallingShards.length > 50) return;
+            const candidates = crystals.filter(c => !c.isAnti && !c.mesh.userData.isRegenerating);
+            if(candidates.length === 0) return;
+            const parentData = candidates[Math.floor(Math.random() * candidates.length)];
+            const parentMesh = parentData.mesh;
+            parentMesh.material = voidMaterial; parentMesh.userData.isRegenerating = true; parentMesh.userData.regenTimer = 30;
+            const gradMap = getGradientTexture(parentData.color);
+            const material = new THREE.MeshPhysicalMaterial({ color: parentData.color, map: gradMap, emissive: parentData.color, emissiveMap: gradMap, emissiveIntensity: 1.2, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false, roughness: 0.1, metalness: 0.1 });
+            const shard = new THREE.Mesh(getGemstoneGeometry(0.15, 1.0), material);
+            const worldPos = new THREE.Vector3(); parentMesh.getWorldPosition(worldPos); shard.position.copy(worldPos);
+            shard.scale.set(0.8 + Math.random() * 0.4, 1.0 + Math.random() * 0.8, 0.8 + Math.random() * 0.4);
+            const glowSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: getGlowSpriteTexture(parentData.color), transparent: true, blending: THREE.AdditiveBlending, opacity: 0.3 }));
+            glowSprite.scale.set(2.5, 2.5, 2.5); shard.add(glowSprite);
+            scene.add(shard);
+            fallingShards.push({ mesh: shard, velocity: new THREE.Vector3((Math.random() - 0.5) * 0.03, -(Math.random() * 0.01), (Math.random() - 0.5) * 0.03), rotSpeed: new THREE.Vector3((Math.random() - 0.5) * 0.05, (Math.random() - 0.5) * 0.05, (Math.random() - 0.5) * 0.05), originalColor: new THREE.Color(parentData.color), initialScale: shard.scale.clone(), hasSplit: false, forceSplit: false });
+        }
+
+        function createTitleText() {
+            const canvas = document.createElement('canvas'); const context = canvas.getContext('2d'); canvas.width = 1024; canvas.height = 256;
+            context.clearRect(0, 0, canvas.width, canvas.height); context.shadowColor = '#00ffff'; context.shadowBlur = 35; context.fillStyle = '#ffffff'; context.font = '900 64px "Courier New", monospace'; context.textAlign = 'center'; context.textBaseline = 'middle';
+            context.fillText("PRESENCE OF MAGIC", canvas.width / 2, canvas.height / 2);
+            textMesh = new THREE.Mesh(new THREE.PlaneGeometry(16, 4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, blending: THREE.AdditiveBlending, opacity: 1.0 }));
+            textMesh.position.set(0, 7.5, 0); crystalGroup.add(textMesh);
+        }
+
+        function onWindowResize() { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); resizeBgCanvas(); }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = Date.now() * 0.001;
+            bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+            bgCrystalsArray.forEach(c => { c.update(); c.draw(); });
+            crystalGroup.position.x = Math.sin(time * 0.05) * 0.25;
+            crystalGroup.position.y = 3.2 + Math.cos(time * 0.06) * 0.1;
+            crystalGroup.rotation.y = Math.sin(time * 0.03) * 0.03;
+            if(auraMesh) {
+                auraMesh.material.opacity = 0.5 + Math.sin(time * 2.5) * 0.3;
+                auraMesh.scale.setScalar(1.0 + Math.sin(time * 2.5) * 0.05);
+            }
+            crystals.forEach(data => {
+                const mesh = data.mesh;
+                if (mesh.userData.isRegenerating) {
+                    if (--mesh.userData.regenTimer <= 0) {
+                        mesh.userData.isRegenerating = false;
+                        mesh.material = mesh.userData.originalMaterial;
+                    }
+                    return;
+                }
+                mesh.material.emissiveIntensity = data.baseIntensity + Math.pow(Math.abs(Math.sin(time * data.pulseSpeed + data.pulseOffset)), 10) * 3.0;
+                const spread = Math.sin(time * 0.15 + data.floatOffset) * 0.3 * (data.isAnti ? 0.4 : 1.0);
+                mesh.position.set(
+                    data.initialX + data.spreadDir.x * spread,
+                    data.initialY + data.spreadDir.y * spread,
+                    data.initialZ + data.spreadDir.z * spread
+                );
+            });
+            if(Math.random() < 0.06) spawnFallingShard();
+            for (let i = fallingShards.length - 1; i >= 0; i--) {
+                const s = fallingShards[i]; const m = s.mesh;
+                s.velocity.y -= 0.0002; m.position.add(s.velocity);
+                m.rotation.x += s.rotSpeed.x; m.rotation.y += s.rotSpeed.y; m.rotation.z += s.rotSpeed.z;
+                if (!s.hasSplit && m.position.y < 1.0 && Math.random() < 0.008) s.forceSplit = true;
+                if (s.forceSplit && !s.hasSplit) {
+                    spawnFragment(s, 1); spawnFragment(s, -1);
+                    scene.remove(m); m.geometry.dispose(); m.material.dispose();
+                    fallingShards.splice(i, 1); continue;
+                }
+                const screenVector = new THREE.Vector3().copy(m.position).project(camera);
+                if (screenVector.y < -0.7) {
+                    const fade = Math.min(Math.max((screenVector.y + 0.7) / -0.4, 0), 1);
+                    m.scale.copy(s.initialScale).multiplyScalar(1.0 - (fade * 0.3));
+                    m.material.opacity = 1.0 - fade;
+                    if (screenVector.y < -1.1) {
+                        scene.remove(m); m.geometry.dispose(); m.material.dispose();
+                        fallingShards.splice(i, 1);
+                    }
+                }
+            }
+            if(textMesh) textMesh.material.opacity = 0.5 + Math.sin(time * 0.2) * 0.35;
+            renderer.render(scene, camera);
+        }
+
+        // ==================== NEW DATA LOADING SECTION ====================
+        // Taken from brightwing-FINAL.html for better performance
+        // ==================================================================
+
+        const parseCSV = (text) => {
+            const rows = [];
+            let row = [], field = '', inQuotes = false;
+            
+            for (const c of text) {
+                if (c === '"') inQuotes = !inQuotes;
+                else if (c === ',' && !inQuotes) { row.push(field); field = ''; }
+                else if (c === '\n' && !inQuotes) { 
+                    row.push(field);
+                    if (row.length) rows.push(row);
+                    row = []; field = '';
+                } else if (c !== '\r') field += c;
+            }
+            
+            if (field || row.length) { row.push(field); rows.push(row); }
+            return rows;
+        };
+        
+        const fetchSheet = async (url) => {
+            const proxies = [
+                `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+                `https://corsproxy.io/?${encodeURIComponent(url)}`,
+                `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`
+            ];
+            
+            for (const proxyUrl of proxies) {
+                try {
+                    const controller = new AbortController();
+                    const timeout = setTimeout(() => controller.abort(), 4000);
+                    const response = await fetch(proxyUrl, { signal: controller.signal });
+                    clearTimeout(timeout);
+                    if (response.ok) return await response.text();
+                } catch { continue; }
+            }
+            throw new Error('All fetch attempts failed');
+        };
+        
+        const escapeHtml = (text) => {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        };
+
+        // Helper to turn text block into paragraphs
+        const formatParagraphs = (text) => {
+             if (!text) return '';
+             // Split by newlines, filter out empty lines, wrap in P tags
+             return text.trim().split(/\n+/).map(line => `<p>${escapeHtml(line.trim())}</p>`).join('');
+        };
+        
+        const createSectionWrapper = (key, title, index) => {
+            const paletteGradients = ['grad-cyan', 'grad-azure', 'grad-magenta', 'grad-purple'];
+            const paletteColors = ['#00ffff', '#00bfff', '#ff00ff', '#9370db'];
+            const gradId = paletteGradients[index % paletteGradients.length];
+            const glowColor = paletteColors[index % paletteColors.length];
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'section-wrapper';
+            wrapper.id = `section-${key}`;
+            
+            const header = document.createElement('button');
+            header.className = 'section-header';
+            header.style.color = glowColor;
+            header.style.textShadow = `0 0 12px ${glowColor}aa, 0 0 5px ${glowColor}cc`;
+            
+            header.innerHTML = `
+                <div class="header-content">
+                    <div class="section-arrow" style="filter: drop-shadow(0 0 12px ${glowColor}) drop-shadow(0 0 4px ${glowColor})">
+                        <svg viewBox="0 0 20 30" width="100%" height="100%">
+                            <path class="crystal-svg" d="M10 0 L14 8 L19 13 L13 17 L16 30 L10 22 L4 30 L7 17 L1 13 L6 8 Z" fill="url(#${gradId})" stroke="${glowColor}" />
+                            <path d="M10 0 L10 22 M10 22 L19 13 M10 22 L1 13" stroke="${glowColor}" stroke-width="0.5" opacity="0.4" fill="none" />
+                        </svg>
+                    </div>
+                    <span>${title}</span>
+                </div>`;
+                
+            const content = document.createElement('div');
+            content.className = 'section-content';
+            
+            header.onclick = () => {
+                header.querySelector('.section-arrow').classList.toggle('open');
+                content.classList.toggle('open');
+            };
+            
+            wrapper.appendChild(header);
+            wrapper.appendChild(content);
+            return wrapper;
+        };
+
+        const renderDetailed = (data, container, cols, isItems, key) => {
+            if (cols) {
+                const grid = document.createElement('div');
+                grid.className = key === 'detailed' ? 'single-column-centered' : 'two-column-grid';
+                container.appendChild(grid);
+                container = grid;
+            }
+            
+            data.forEach(r => {
+                if (!r[0]) return;
+                const item = document.createElement('div');
+                item.className = 'stat-item';
+                item.innerHTML = `<div class="stat-textbox ${r[1] ? 'clickable' : ''}"><div class="stat-name">${escapeHtml(r[0])}</div><div class="stat-value">${escapeHtml(r[2] || '')}</div></div>`;
+                
+                if (r[1]) {
+                    // Updated to use formatParagraphs instead of escapeHtml
+                    item.innerHTML += `<div class="stat-details"><div class="details-content">${formatParagraphs(r[1])}</div></div>`;
+                    item.querySelector('.stat-textbox').onclick = (e) => {
+                        e.stopPropagation();
+                        const active = item.classList.contains('active');
+                        container.querySelectorAll('.stat-item.active').forEach(i => {
+                            if (i !== item) i.classList.remove('active');
+                        });
+                        item.classList.toggle('active', !active);
+                    };
+                }
+                container.appendChild(item);
+            });
+            
+            if (isItems) {
+                const sheetUrl = getConfig('sheet-url');
+                const linkLabel = getConfig('link-label');
+                if (sheetUrl) {
+                    const linkItem = document.createElement('div');
+                    linkItem.className = 'stat-item sheet-link-item';
+                    linkItem.innerHTML = `<div class="stat-textbox clickable"><div class="stat-name sheet-link-text">${escapeHtml(linkLabel)}</div><div class="stat-value">ᛟ</div></div>`;
+                    linkItem.querySelector('.stat-textbox').onclick = (e) => {
+                        e.stopPropagation();
+                        window.open(sheetUrl, '_blank');
+                    };
+                    container.appendChild(linkItem);
+                }
+            }
+        };
+
+        const renderAttributesGrid = (data, container) => {
+            const csvAttributes = {};
+            
+            // COMPREHENSIVE NAME MAPPING including your abbreviations
+            const nameMap = {
+                // Physical (Red)
+                'STR': 'STR',
+                'STRENGTH': 'STR',
+                'AGI': 'AGI',
+                'AGILITY': 'AGI',
+                'DEX': 'AGI',
+                'DEXTERITY': 'AGI',
+                'CON': 'CON',
+                'CONSTITUTION': 'CON',
+                'STAMINA': 'CON',
+                
+                // Social (Green)
+                'CHA': 'CHA',
+                'CHARISMA': 'CHA',
+                'PRE': 'CHA',
+                'PRESENCE': 'CHA',
+                'MNP': 'MNP',
+                'MANIPULATION': 'MNP',
+                'MAN': 'MNP',
+                'APP': 'APP',
+                'APPEARANCE': 'APP',
+                
+                // Mental (Blue)
+                'INT': 'INT',
+                'INTELLIGENCE': 'INT',
+                'WIS': 'WIS',
+                'WISDOM': 'WIS',
+                'PERCEPTION': 'WIS',
+                'WITS': 'WITS',
+                'WIT': 'WITS',
+                
+                // Misc (Magenta)
+                'LCK': 'LCK',
+                'LUCK': 'LCK',
+                'PRW': 'PRW',
+                'PROWESS': 'PRW',
+                'POWER': 'PRW',
+                'SPEED': 'PRW',
+                'INITIATIVE': 'PRW',
+                'PROT': 'PROT',
+                'PROTECTION': 'PROT',
+                'DEFENSE': 'PROT',
+                'ARMOR': 'PROT',
+                
+                // Power (Yellow)
+                'WILL': 'WILL',
+                'WILLPOWER': 'WILL',
+                'RES': 'WILL',
+                'RESOLVE': 'WILL',
+                'COMPOSURE': 'WILL',
+                'ARCANE': 'ARCANE',
+                'ARC': 'ARCANE',
+                'GNOSIS': 'ARCANE',
+                'MANA': 'ARCANE'
+            };
+
+            const parseAttributeValue = (val) => {
+                if (!val) return '0';
+                val = val.toString().trim();
+                
+                // Count dots/symbols
+                if (val.match(/[●*xX•⬤]/)) {
+                    const match = val.match(/[●*xX•⬤]/g);
+                    return match ? match.length.toString() : '0';
+                }
+                
+                // Handle X/Y format
+                if (val.includes('/')) {
+                    return val.split('/')[0].trim();
+                }
+                
+                // Return as-is for numbers (handles 38.0, 37.4, etc.)
+                return val;
+            };
+
+            // Skip header row (row 1), process data rows
+            data.slice(1).forEach(row => {
+                if (!row[0]) return;
+                
+                // Clean the name
+                let rawName = row[0].toString().trim().toUpperCase();
+                
+                // Map to standardized key
+                if (nameMap[rawName]) rawName = nameMap[rawName];
+
+                // YOUR VALUES ARE IN COLUMN F (index 5) - "Total"
+                // Fallback chain: F -> B -> last column
+                let val = row[5];
+                if ((!val || val.toString().trim() === '') && row[1]) val = row[1];
+                if ((!val || val.toString().trim() === '') && row.length > 1) val = row[row.length - 1];
+                
+                const finalValue = parseAttributeValue(val);
+                
+                csvAttributes[rawName] = { 
+                    displayName: row[0].toString().trim(), // Keep original display name
+                    value: finalValue 
+                };
+            });
+            
+            const grid = document.createElement('div');
+            grid.className = 'attributes-grid';
+            const leftCol = document.createElement('div');
+            leftCol.className = 'attribute-column';
+            const rightCol = document.createElement('div');
+            rightCol.className = 'attribute-column';
+            
+            CONFIG.attributeLayout.left.forEach(attr => {
+                const d = csvAttributes[attr.name] || { displayName: attr.name, value: '0' };
+                // Calculate percentage for bar (max around 50 for your values like 38, 40)
+                const numVal = parseFloat(d.value) || 0;
+                const pct = Math.min((numVal / 50) * 100, 100); // Scale to 50 max for bar
+                const item = document.createElement('div');
+                item.className = `attribute-item ${attr.color}`;
+                item.innerHTML = `<div class="attribute-info"><span class="attribute-name">${escapeHtml(d.displayName)}</span><span class="attribute-value">${escapeHtml(d.value)}</span></div><div class="progress-container"><div class="progress-bar" style="width: ${pct}%"></div></div>`;
+                leftCol.appendChild(item);
+            });
+            
+            CONFIG.attributeLayout.right.forEach(attr => {
+                const d = csvAttributes[attr.name] || { displayName: attr.name, value: '0' };
+                const numVal = parseFloat(d.value) || 0;
+                const pct = Math.min((numVal / 50) * 100, 100);
+                const item = document.createElement('div');
+                item.className = `attribute-item ${attr.color}`;
+                item.innerHTML = `<div class="attribute-info"><span class="attribute-name">${escapeHtml(d.displayName)}</span><span class="attribute-value">${escapeHtml(d.value)}</span></div><div class="progress-container"><div class="progress-bar" style="width: ${pct}%"></div></div>`;
+                rightCol.appendChild(item);
+            });
+            
+            grid.appendChild(leftCol);
+            grid.appendChild(rightCol);
+            container.appendChild(grid);
+        };
+        
+        const loadAllSheets = async () => {
+            initThree();
+            
+            const container = document.getElementById('stats-container');
+            const loadingEl = document.getElementById('loading');
+            const errorEl = document.getElementById('error');
+            
+            try {
+                const sections = [
+                    { key: 'detailed', title: 'CHARACTER DETAILS', type: 'detailed', twoColumns: true },
+                    { key: 'attributes', title: 'ATTRIBUTES', type: 'attributes' },
+                    { key: 'skills', title: 'SKILLS', type: 'detailed', twoColumns: true },
+                    { key: 'abilities', title: 'ATTAINMENTS', type: 'detailed', twoColumns: true },
+                    { key: 'items', title: getConfig('inventory-title').toUpperCase(), type: 'detailed', twoColumns: true, isItems: true }
+                ];
+                
+                sections.forEach((s, i) => {
+                    container.appendChild(createSectionWrapper(s.key, s.title, i));
+                });
+                
+                let loaded = 0;
+                const totalSections = sections.length;
+                
+                const loadPromises = sections.map(async (s) => {
+                    try {
+                        // FIX: Widen fetch to A:Z to catch displaced columns
+                        const range = s.key === 'attributes' ? 'A:Z' : 'A:G';
+                        const url = `https://docs.google.com/spreadsheets/d/${CONFIG.baseSheetId}/export?format=csv&gid=${CONFIG.gids[s.key]}&range=${range}`;
+                        
+                        const csv = await fetchSheet(url);
+                        const data = parseCSV(csv);
+                        const finalData = data;
+                        
+                        loaded++;
+                        loadingEl.textContent = `Loading Character Sheet (${loaded}/${totalSections})`;
+                        
+                        const contentDiv = document.getElementById(`section-${s.key}`).querySelector('.section-content');
+                        if (s.type === 'attributes') {
+                            renderAttributesGrid(finalData, contentDiv);
+                        } else {
+                            renderDetailed(finalData, contentDiv, s.twoColumns, s.isItems, s.key);
+                        }
+                    } catch (e) {
+                        loaded++;
+                        loadingEl.textContent = `Loading Character Sheet... (${loaded}/${totalSections})`;
+                        console.error(`Failed to load ${s.key}:`, e);
+                        const header = document.getElementById(`section-${s.key}`).querySelector('.section-header span');
+                        if (header) header.textContent = `${s.title} (OFFLINE)`;
+                    }
+                });
+                
+                await Promise.allSettled(loadPromises);
+                
+                loadingEl.style.transition = 'opacity 0.3s';
+                loadingEl.style.opacity = '0';
+                setTimeout(() => {
+                    loadingEl.style.display = 'none';
+                    const first = document.querySelector('.section-header');
+                    if (first) first.click();
+                }, 300);
+                
+            } catch (err) {
+                console.error('Critical error:', err);
+                loadingEl.style.display = 'none';
+                errorEl.style.display = 'block';
+                errorEl.textContent = 'Failed to load character sheet data. Please check your connection.';
+            }
+        };
+        
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', loadAllSheets);
+        } else {
+            loadAllSheets();
+        }
+    </script>
+</body>
+</html>
